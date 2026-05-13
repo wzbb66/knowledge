@@ -1,24 +1,25 @@
 # RAG 智能问答系统
 
-基于 LangGraph 构建的 RAG (检索增强生成) 智能问答系统，支持 PDF 文档检索、混合搜索、联网搜索和多轮对话记忆。
+基于 LangGraph 构建的 RAG (检索增强生成) 智能问答系统，支持文档检索、混合搜索、联网搜索、引用溯源和多轮对话记忆。
 
 ## 架构
 
 ```
-用户输入 → Agent 分诊 → 工具调用 → Rerank 重排 → 相关性评分 → 生成回复
-                                      ↓ (不相关)
-                                   查询改写 → 重新检索
+用户输入 → Agent 分诊 → 混合检索(向量+BM25) → Rerank 重排 → 相关性评分 → 生成回复
+                                                     ↓ (不相关)
+                                                  查询改写 → 重新检索
 ```
 
 **核心特性：**
 - **混合检索** — 向量检索 (ChromaDB) + 关键词检索 (BM25)，双路召回
 - **Rerank 精排** — 调用 BGE Reranker 模型对召回结果重排序
 - **相关性评分** — LLM 评估检索结果与问题的匹配度，不匹配时自动改写查询
+- **引用溯源** — 回答中标注信息来源 `[来源: 文件名]`，方便验证
 - **联网搜索** — 知识库无答案时自动调用 Tavily 搜索
 - **会话记忆** — PostgreSQL 持久化，支持跨会话记忆和线程内上下文
 - **并行工具调用** — ThreadPoolExecutor 并行执行多个工具
-- **流式输出** — FastAPI SSE 流式响应 + Gradio 前端实时展示
-- **文档管理** — 支持上传 PDF/TXT 到知识库，标题感知拆分，可查看和删除已上传文档
+- **流式输出** — FastAPI SSE 流式响应 + Gradio 前端逐字展示
+- **文档管理** — 支持上传/删除/重置知识库，标题感知拆分
 
 ## 项目结构
 
@@ -41,6 +42,7 @@
 │   └── document_processor.py  # 文档拆分处理
 ├── input/               # 待处理的 PDF 文件
 ├── docker-compose.yml   # PostgreSQL 容器配置
+├── .env.example         # 环境变量模板
 └── requirements.txt
 ```
 
@@ -50,8 +52,8 @@
 
 ```bash
 # 克隆项目
-git clone <your-repo-url>
-cd <repo-name>
+git clone https://github.com/wzbb66/knowledge.git
+cd knowledge
 
 # 创建虚拟环境
 python -m venv venv
@@ -82,9 +84,11 @@ cp .env.example .env
 docker-compose up -d
 ```
 
-### 4. 向量化 PDF 文档
+### 4. 导入文档
 
-将 PDF 文件放入 `input/` 目录，修改 `vectorSave.py` 中的配置后运行：
+启动服务后，通过 Gradio 前端（http://localhost:7860）上传 PDF/TXT 文档到知识库。
+
+也可以将 PDF 文件放入 `input/` 目录，通过脚本批量导入：
 
 ```bash
 python vectorSave.py
@@ -131,6 +135,19 @@ curl -X POST http://localhost:8012/v1/documents/upload \
 ### DELETE /v1/documents/{doc_id}
 
 删除指定文档，同时清理 ChromaDB 向量和 BM25 语料库。
+
+### POST /v1/documents/reset
+
+清空整个知识库（向量库 + BM25 + 元数据），用于清理旧数据后重新上传。
+
+## 使用示例
+
+**引用溯源**：系统会自动标注回答的信息来源
+
+```
+用户: 李四六的健康档案信息是什么？
+助手: 根据李四六的健康档案，她对阿司匹林过敏，曾出现皮疹和轻度呼吸困难的症状 [来源: 健康档案.pdf]
+```
 
 ## 技术栈
 
