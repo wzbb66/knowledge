@@ -463,10 +463,18 @@ def agent(state: MessagesState, config: RunnableConfig, *, store: BaseStore, llm
         # 将工具绑定到 LLM
         llm_chat_with_tool = llm_chat.bind_tools(tool_config.get_tools())
 
+        # 获取知识库文档列表
+        from vectorSave import load_docs_meta
+        docs_meta = load_docs_meta()
+        if docs_meta:
+            doc_list = "\n".join(f"- {doc['filename']}" for doc in docs_meta)
+        else:
+            doc_list = "（暂无文档）"
+
         # 创建代理处理链
         agent_chain = create_chain(llm_chat_with_tool, Config.PROMPT_TEMPLATE_TXT_AGENT)
         # 调用代理链处理消息
-        response = agent_chain.invoke({"question": question,"messages": messages, "userInfo": user_info})
+        response = agent_chain.invoke({"question": question,"messages": messages, "userInfo": user_info, "doc_list": doc_list})
         # logger.info(f"Agent response: {response}")
         # 返回更新后的对话状态
         return {"messages": [response]}
